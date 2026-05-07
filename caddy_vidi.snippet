@@ -1,0 +1,49 @@
+# /etc/caddy/Caddyfile snippet for vidi.evefall.com
+# Reverse-proxies vidi.evefall.com -> Windows host running ViDi client UI
+# at 10.0.0.32:8080 (UI) which itself proxies to ViDi backend at :8042
+#
+# Add this block to /etc/caddy/Caddyfile on the RPi (10.0.0.193) and reload:
+#   sudo systemctl reload caddy
+#
+# Generate the basic_auth hash first ON THE RPi:
+#   caddy hash-password
+# Paste the prompted password, then replace REPLACE_WITH_BCRYPT_HASH below.
+
+vidi.evefall.com {
+    # Wildcard cert for *.evefall.com is already provisioned -> Caddy reuses it.
+
+    # ---- Authentication (mandatory: the UI itself has none) ----
+    basic_auth * {
+        # username "evefall" — change as you wish; right side is the bcrypt hash
+        evefall REPLACE_WITH_BCRYPT_HASH
+    }
+
+    # ---- Optional: restrict to LAN/Tailscale if you don't want it public ----
+    # @lan_only client_ip 10.0.0.0/24 100.64.0.0/10
+    # handle @lan_only { reverse_proxy 10.0.0.32:8080 }
+    # handle { respond 403 }
+
+    # ---- Body size: image batches can be hundreds of MB ----
+    request_body {
+        max_size 5GB
+    }
+
+    # ---- Generous timeouts: training jobs poll for hours ----
+    reverse_proxy 10.0.0.32:8080 {
+        transport http {
+            read_timeout 1h
+            write_timeout 1h
+            dial_timeout 30s
+        }
+        # Pass real client IP through for logging
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+    }
+
+    # ---- Logging (optional) ----
+    log {
+        output file /var/log/caddy/vidi.evefall.com.log
+        format json
+    }
+}

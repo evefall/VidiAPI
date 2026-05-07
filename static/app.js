@@ -601,9 +601,16 @@ async function loadDrives() {
     try {
         const drives = await api.get('/api/v1/browse/drives');
         const drivesDiv = document.getElementById('browser-drives');
-        drivesDiv.innerHTML = drives.map(d =>
-            `<button class="drive-btn" onclick="loadBrowserPath('${d}\\\\')"><strong>${d}</strong></button>`
-        ).join('');
+        drivesDiv.innerHTML = '';
+        for (const d of drives) {
+            const btn = document.createElement('button');
+            btn.className = 'drive-btn';
+            const strong = document.createElement('strong');
+            strong.textContent = d;
+            btn.appendChild(strong);
+            btn.addEventListener('click', () => loadBrowserPath(d + '\\'));
+            drivesDiv.appendChild(btn);
+        }
     } catch (e) {
         showToast('Failed to load drives: ' + e.message, 'error');
     }
@@ -616,18 +623,30 @@ async function loadBrowserPath(path) {
 
         document.getElementById('browser-path').textContent = data.current_path;
 
-        let html = '';
+        const list = document.getElementById('browser-list');
+        list.innerHTML = '';
+
         if (data.parent_path) {
-            html += `<div class="browser-item folder" onclick="loadBrowserPath('${data.parent_path}')">📁 .. (parent)</div>`;
+            const parent = document.createElement('div');
+            parent.className = 'browser-item folder';
+            parent.textContent = '📁 .. (parent)';
+            parent.addEventListener('click', () => loadBrowserPath(data.parent_path));
+            list.appendChild(parent);
         }
 
         for (const item of data.items) {
             if (item.is_dir) {
-                html += `<div class="browser-item folder" onclick="loadBrowserPath('${item.path}')">${item.name}</div>`;
+                const el = document.createElement('div');
+                el.className = 'browser-item folder';
+                el.textContent = item.name;
+                el.addEventListener('click', () => loadBrowserPath(item.path));
+                list.appendChild(el);
             }
         }
 
-        document.getElementById('browser-list').innerHTML = html || '<div style="padding:8px;color:#999">Empty folder</div>';
+        if (list.children.length === 0) {
+            list.innerHTML = '<div style="padding:8px;color:#999">Empty folder</div>';
+        }
 
         // Load image count
         await loadImageCount(path);

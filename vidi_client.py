@@ -230,15 +230,36 @@ async def import_from_directory(body: ImportFromDirBody):
 # ---------------------------------------------------------------------------
 
 @app.post("/api/import/upload")
-async def upload_and_import(
-    workspace: str = Form(...),
-    tool: str = Form("Analyze"),
-    tool_type: str = Form("red"),
-    annotation_format: str = Form("yolo_seg"),
-    defect_class_name: str = Form("bad"),
-    images: list[UploadFile] = File(...),
-    labels: Optional[list[UploadFile]] = File(None),
-):
+async def upload_and_import(request: Request):
+    # Manual form parsing to bypass Starlette's default max_files=1000 limit.
+    form = await request.form(max_files=200_000, max_fields=200_000)
+
+    workspace = form.get("workspace")
+    if not workspace:
+        raise HTTPException(400, "workspace is required")
+    tool = form.get("tool", "Analyze")
+    tool_type = form.get("tool_type", "red")
+    annotation_format = form.get("annotation_format", "yolo_seg")
+    defect_class_name = form.get("defect_class_name", "bad")
+
+    raw_images = form.getlist("images")
+    raw_labels = form.getlist("labels")
+    images = [v for v in raw_images if hasattr(v, "filename") and hasattr(v, "read")]
+    labels = [v for v in raw_labels if hasattr(v, "filename") and hasattr(v, "read")]
+
+    log.info("upload: workspace=%s keys=%s images=%d (raw=%d) labels=%d (raw=%d)",
+             workspace, sorted(set(form.keys())),
+             len(images), len(raw_images), len(labels), len(raw_labels))
+
+    if not images:
+        sample_types = [type(v).__name__ for v in raw_images[:3]]
+        raise HTTPException(
+            400,
+            f"at least one image is required "
+            f"(received {len(raw_images)} entries with types {sample_types}, "
+            f"form keys: {sorted(set(form.keys()))})",
+        )
+
     share = _share_path()
     if not share:
         raise HTTPException(400, "upload_share_path not configured. Set it in Settings.")
